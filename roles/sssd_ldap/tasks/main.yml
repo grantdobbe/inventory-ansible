@@ -1,0 +1,103 @@
+---
+- name: Install SSSD packages (Debian/Raspbian)
+  ansible.builtin.apt:
+    name:
+      - sssd
+      - sssd-ldap
+      - libpam-sss
+      - libnss-sss
+      - sssd-tools
+    state: present
+    update_cache: true
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Install SSSD packages (Arch/Manjaro)
+  community.general.pacman:
+    name: sssd
+    state: present
+  when: ansible_facts['os_family'] == "Archlinux"
+
+- name: Deploy sssd.conf
+  ansible.builtin.template:
+    src: sssd.conf.j2
+    dest: /etc/sssd/sssd.conf
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart sssd
+
+- name: Configure nsswitch.conf — passwd
+  ansible.builtin.lineinfile:
+    path: /etc/nsswitch.conf
+    regexp: '^passwd:'
+    line: 'passwd:         files sss'
+  notify: Restart sssd
+
+- name: Configure nsswitch.conf — group
+  ansible.builtin.lineinfile:
+    path: /etc/nsswitch.conf
+    regexp: '^group:'
+    line: 'group:          files sss'
+  notify: Restart sssd
+
+- name: Configure nsswitch.conf — shadow
+  ansible.builtin.lineinfile:
+    path: /etc/nsswitch.conf
+    regexp: '^shadow:'
+    line: 'shadow:         files sss'
+  notify: Restart sssd
+
+- name: Enable mkhomedir via pam-auth-update (Debian)
+  ansible.builtin.command: pam-auth-update --enable mkhomedir
+  changed_when: false
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Enable mkhomedir in pam system-login (Arch)
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/system-login
+    insertafter: 'pam_unix.so'
+    line: 'session    optional   pam_mkhomedir.so skel=/etc/skel umask=077'
+  when: ansible_facts['os_family'] == "Archlinux"
+
+- name: Configure sshd AuthorizedKeysCommand for LDAP public keys
+  ansible.builtin.blockinfile:
+    path: /etc/ssh/sshd_config
+    marker: "# {mark} ANSIBLE MANAGED - SSSD SSH public key lookup"
+    block: |
+      AuthorizedKeysCommand /usr/bin/sss_ssh_authorizedkeys %u
+      AuthorizedKeysCommandUser nobody
+  notify: Restart sshd
+
+- name: Deploy LDAP group sync script
+  ansible.builtin.template:
+    src: pam-ldap-group-sync.j2
+    dest: /usr/local/sbin/pam-ldap-group-sync
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy LDAP group sync config
+  ansible.builtin.template:
+    src: ldap-group-sync.conf.j2
+    dest: /etc/security/ldap-group-sync.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Configure PAM session to run group sync (Debian)
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-session
+    line: 'session optional pam_exec.so /usr/local/sbin/pam-ldap-group-sync'
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Configure PAM session to run group sync (Arch)
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/system-login
+    line: 'session optional pam_exec.so /usr/local/sbin/pam-ldap-group-sync'
+  when: ansible_facts['os_family'] == "Archlinux"
+
+- name: Enable and start sssd
+  ansible.builtin.systemd:
+    name: sssd
+    enabled: true
+    state: started

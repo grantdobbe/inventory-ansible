@@ -1,0 +1,11 @@
+#!/bin/bash
+# Managed by Ansible — syncs LDAP group membership to local groups at login
+[ "$PAM_TYPE" != "open_session" ] && exit 0
+[ -z "$PAM_USER" ] && exit 0
+
+while IFS=: read -r ldap_group local_group; do
+    [[ "$ldap_group" =~ ^#.*$ || -z "$ldap_group" ]] && continue
+    if id -Gn "$PAM_USER" 2>/dev/null | tr ' ' '\n' | grep -qx "$ldap_group"; then
+        gpasswd -a "$PAM_USER" "$local_group" >/dev/null 2>&1
+    fi
+done < /etc/security/ldap-group-sync.conf

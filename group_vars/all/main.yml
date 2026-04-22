@@ -1,0 +1,12 @@
+---
+# LDAP / SSSD configuration
+ldap_uri: ldaps://auth.hacker-haus.org:636
+ldap_base_dn: dc=hacker-haus,dc=org
+ldap_bind_dn: cn=ldapservice,ou=users,dc=hacker-haus,dc=org
+ldap_bind_password: "{{ vault_ldap_bind_password }}"
+
+
+ldap_local_group_map:
+  - { ldap: docker-users, local: docker }
+  - { ldap: linux-admins, local: sudo }
+

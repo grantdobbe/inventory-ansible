@@ -1,0 +1,6 @@
+---
+- name: Install Docker CE on all hosts
+  hosts: all
+  become: true
+  roles:
+    - docker

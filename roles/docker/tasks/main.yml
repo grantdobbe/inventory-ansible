@@ -1,0 +1,92 @@
+---
+# Debian / Ubuntu / Raspbian
+- name: Install Docker CE prerequisites (Debian)
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      - ldap-utils
+    state: present
+    update_cache: true
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Create /etc/apt/keyrings (Debian)
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Add Docker GPG key (Debian)
+  ansible.builtin.shell: |
+    curl -fsSL https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}/gpg \
+      | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+    chmod a+r /etc/apt/keyrings/docker.gpg
+  args:
+    creates: /etc/apt/keyrings/docker.gpg
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Add Docker apt repository (Debian)
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [arch={{ ansible_facts['architecture'] | replace('aarch64', 'arm64') | replace('x86_64', 'amd64') }}
+      signed-by=/etc/apt/keyrings/docker.gpg]
+      https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}
+      {{ ansible_facts['distribution_release'] }} stable
+    filename: docker
+    state: present
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Install Docker CE packages (Debian)
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: true
+  when: ansible_facts['os_family'] == "Debian"
+
+# Arch / Manjaro
+- name: Install Docker CE (Arch)
+  community.general.pacman:
+    name:
+      - docker
+      - docker-compose
+      - openldap
+    state: present
+  when: ansible_facts['os_family'] == "Archlinux"
+
+# Common
+- name: Enable and start Docker
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Add explicit users to docker group
+  ansible.builtin.command: gpasswd -a {{ item }} docker
+  loop: "{{ docker_users | default([]) }}"
+  register: gpasswd_result
+  changed_when: "'is already a member' not in gpasswd_result.stdout"
+
+- name: Query LDAP for docker group members
+  ansible.builtin.shell: |
+    ldapsearch -LLL -H {{ ldap_uri }} \
+      -D "{{ ldap_bind_dn }}" -w "{{ ldap_bind_password }}" \
+      -b "ou=groups,{{ ldap_base_dn }}" \
+      "(cn={{ docker_ldap_group }}" member \
+    | grep '^member:' | sed 's/.*cn=//;s/,.*//'
+  register: docker_ldap_members
+  changed_when: false
+  when: docker_ldap_group is defined
+
+- name: Add LDAP group members to docker group
+  ansible.builtin.command: gpasswd -a {{ item }} docker
+  loop: "{{ docker_ldap_members.stdout_lines }}"
+  register: gpasswd_ldap_result
+  changed_when: "'is already a member' not in gpasswd_ldap_result.stdout"
+  when: docker_ldap_group is defined and docker_ldap_members.stdout_lines | length > 0

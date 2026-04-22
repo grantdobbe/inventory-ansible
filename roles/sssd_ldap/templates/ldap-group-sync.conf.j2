@@ -1,0 +1,5 @@
+# Managed by Ansible
+# Format: ldap_group_name:local_group_name
+{% for mapping in ldap_local_group_map | default([]) %}
+{{ mapping.ldap }}:{{ mapping.local }}
+{% endfor %}

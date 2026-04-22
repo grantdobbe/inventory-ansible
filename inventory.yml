@@ -1,0 +1,30 @@
+---
+all:
+  children:
+    raspbian:
+      hosts:
+        pi-core:
+          ansible_host: 10.10.10.10
+        pi-telemetry:
+          ansible_host: 10.10.10.15
+    manjaro:
+      hosts:
+        asimov:
+          ansible_host:
+        htpc:
+          ansible_host: 10.10.10.139
+          ansible_become: true
+          ansible_become_password: "{{ vault_htpc_become_password }}"
+    ubuntu:
+      hosts:
+        sandbox:
+          ansible_host: 10.10.10.218
+          ansible_user: admin
+          ansible_password: "{{ vault_admin_password }}"
+          ansible_become: true
+          ansible_become_password: "{{ vault_admin_password }}"
+          ldap_gid_overrides:
+          - name: docker   
+            gid: 988      
+
+

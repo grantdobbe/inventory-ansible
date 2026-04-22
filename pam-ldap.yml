@@ -1,0 +1,7 @@
+---
+- name: Configure PAM/SSSD LDAP authentication on all hosts
+  hosts: all
+  become: true
+ 
+  roles:
+    - sssd_ldap

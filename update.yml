@@ -1,0 +1,31 @@
+---
+- name: Run system updates on all hosts
+  hosts: all
+  become: true
+  tasks:
+    - name: Update and upgrade packages (Debian)
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: safe
+        autoremove: true
+      when: ansible_facts['os_family'] == "Debian"
+
+    - name: Install common packages (Debian)
+      ansible.builtin.apt:
+        name:
+          - zsh
+        state: present
+      when: ansible_facts['os_family'] == "Debian"
+
+    - name: Update and upgrade packages (Arch)
+      community.general.pacman:
+        update_cache: true
+        upgrade: true
+      when: ansible_facts['os_family'] == "Archlinux"
+
+    - name: Install common packages (Arch)
+      community.general.pacman:
+        name:
+          - zsh
+        state: present
+      when: ansible_facts['os_family'] == "Archlinux"
